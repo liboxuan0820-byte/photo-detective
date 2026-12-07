@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Photo Detective — AI 照片侦探</title>
+<meta name="description" content="Upload a photo and let AI infer where and when it was taken, clue by clue.">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="site-header">
+  <div class="wrap header-inner">
+    <div>
+      <h1 data-i18n="appTitle">Photo Detective</h1>
+      <p class="tagline" data-i18n="tagline">Upload a photo. AI reads the clues and tells you where — and when — it was taken.</p>
+    </div>
+    <button id="langToggle" class="btn btn-ghost" type="button">中文</button>
+  </div>
+</header>
+
+<main class="wrap">
+  <!-- Upload -->
+  <section class="card" aria-labelledby="uploadHeading">
+    <h2 id="uploadHeading" data-i18n="uploadHeading">1. Choose a photo</h2>
+    <div id="dropZone" class="drop-zone" tabindex="0" role="button" aria-label="Upload a photo">
+      <p class="drop-title" data-i18n="dropTitle">Drag &amp; drop a photo here</p>
+      <p class="drop-sub" data-i18n="dropSub">or</p>
+      <label class="btn btn-primary" for="fileInput" data-i18n="browseBtn">Browse files</label>
+      <input id="fileInput" type="file" accept="image/*" hidden>
+      <p class="fine-print" data-i18n="uploadNote">Images only. Your photo is downscaled in your browser (max 1024px) before it is sent anywhere.</p>
+    </div>
+    <div id="previewArea" class="preview-area" hidden>
+      <img id="previewImg" alt="Photo to analyze">
+      <p id="previewMeta" class="fine-print"></p>
+      <button id="clearPhotoBtn" class="btn btn-ghost" type="button" data-i18n="clearPhoto">Remove photo</button>
+    </div>
+  </section>
+
+  <!-- Samples -->
+  <section class="card" aria-labelledby="samplesHeading">
+    <h2 id="samplesHeading" data-i18n="samplesHeading">2. Or try a sample photo</h2>
+    <p class="section-sub" data-i18n="samplesSub">Sample photos come from Wikimedia Commons. Their results are instant demo results — no API key needed.</p>
+    <div id="sampleRow" class="sample-row" aria-live="polite"></div>
+  </section>
+
+  <!-- API key -->
+  <section class="card" aria-labelledby="keyHeading">
+    <h2 id="keyHeading" data-i18n="keyHeading">3. Your Gemini API key (for your own photos)</h2>
+    <p class="section-sub">
+      <span data-i18n="keyNote">Live analysis uses Google Gemini (gemini-2.5-flash). The key is free and stays in your browser only.</span>
+      <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" data-i18n="keyLink">Get a free key at Google AI Studio</a>
+    </p>
+    <div class="key-row">
+      <input id="apiKeyInput" type="password" autocomplete="off" spellcheck="false"
+             data-i18n-ph="keyPlaceholder" placeholder="Paste your Gemini API key">
+      <button id="saveKeyBtn" class="btn btn-primary" type="button" data-i18n="saveKey">Save key</button>
+      <button id="clearKeyBtn" class="btn btn-ghost" type="button" data-i18n="clearKey">Forget key</button>
+    </div>
+    <p id="keyStatus" class="fine-print" role="status"></p>
+  </section>
+
+  <!-- Analyze -->
+  <section class="card analyze-card">
+    <button id="analyzeBtn" class="btn btn-primary btn-large" type="button" disabled data-i18n="analyzeBtn">Analyze photo</button>
+    <p id="analyzeHint" class="fine-print" data-i18n="analyzeHint">Upload a photo first, or pick a sample below to see a demo result.</p>
+    <p id="errorBox" class="error-box" role="alert" hidden></p>
+  </section>
+
+  <!-- Results -->
+  <section id="resultsSection" class="card" aria-labelledby="resultsHeading" hidden>
+    <h2 id="resultsHeading" data-i18n="resultsHeading">The verdict</h2>
+    <p id="demoBadge" class="demo-badge" hidden>DEMO</p>
+    <p id="pendingNotice" class="pending-notice" hidden></p>
+    <div id="resultBody" hidden>
+      <div class="result-grid">
+        <div class="result-main">
+          <dl class="facts">
+            <div><dt data-i18n="fCountry">Country</dt><dd id="rCountry">—</dd></div>
+            <div><dt data-i18n="fCity">City / place</dt><dd id="rCity">—</dd></div>
+            <div><dt data-i18n="fTime">Time of day</dt><dd id="rTime">—</dd></div>
+            <div><dt data-i18n="fSeason">Season</dt><dd id="rSeason">—</dd></div>
+            <div><dt data-i18n="fYear">Year (estimate)</dt><dd id="rYear">—</dd></div>
+          </dl>
+          <div class="confidence-block">
+            <div class="confidence-label"><span data-i18n="fConfidence">Confidence</span><span id="rConfidenceNum"></span></div>
+            <div class="confidence-bar"><div id="rConfidenceBar" class="confidence-fill" style="width:0%"></div></div>
+          </div>
+          <p id="rSummary" class="summary"></p>
+        </div>
+        <div class="result-photo">
+          <img id="resultImg" alt="Analyzed photo">
+          <p id="resultCredit" class="fine-print"></p>
+        </div>
+      </div>
+      <h3 data-i18n="clueHeading">How the AI got there — clue by clue</h3>
+      <ol id="clueList" class="clue-list"></ol>
+      <div id="mapWrap" class="map-wrap" hidden>
+        <h3 data-i18n="mapHeading">On the map</h3>
+        <div id="map" class="map"></div>
+        <p id="mapNote" class="fine-print"></p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Limitations -->
+  <section class="card" aria-labelledby="limitsHeading">
+    <h2 id="limitsHeading" data-i18n="limitsHeading">Limitations — read this first</h2>
+    <ul class="limits-list">
+      <li data-i18n="limit1">The AI only works with what is visible. Generic indoor photos, plain skies, beaches or empty roads with no signs, text, vegetation or landmarks usually come back with low confidence — and the app says so instead of guessing.</li>
+      <li data-i18n="limit2">Guesses can be wrong, especially between places that look alike (similar architecture, same language, same car models). Treat every result as a best guess, not a fact.</li>
+      <li data-i18n="limit3">The year estimate is rough: it leans on car models, phone designs, fashion and image quality, and it can easily be off by several years.</li>
+      <li data-i18n="limit4">No photo ever leaves your browser except the one you choose to analyze, which is sent to Google Gemini for that single analysis. Your API key is stored only in your browser's local storage and never in any file.</li>
+    </ul>
+  </section>
+
+  <footer class="site-footer">
+    <p data-i18n="footer1">Built for AI OpenBuild on Devpost. Sample photos: Wikimedia Commons. Map: OpenStreetMap contributors, geocoding: Nominatim.</p>
+    <p data-i18n="footer2">AI assistance is disclosed: this app was built with AI help, and its live analysis is done by Google Gemini.</p>
+  </footer>
+</main>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
