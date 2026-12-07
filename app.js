@@ -177,6 +177,7 @@ function loadSamples() {
     .then(function (data) {
       samples = data.samples || [];
       renderSamples();
+      maybeOpenDeepLink();
     })
     .catch(function () { showError(t('errSamples')); });
 }
@@ -201,6 +202,17 @@ function renderSamples() {
     btn.addEventListener('click', function () { selectSample(s); });
     row.appendChild(btn);
   });
+}
+
+/* Deep link: ?sample=<id> opens that sample's analysis on load (handy for
+ * demo videos and direct links). Unknown ids are ignored. */
+function maybeOpenDeepLink() {
+  var id = null;
+  try { id = new URLSearchParams(window.location.search).get('sample'); } catch (e) { /* no URL API */ }
+  if (!id) return;
+  var match = null;
+  samples.forEach(function (s) { if (s.id === id) match = s; });
+  if (match) selectSample(match);
 }
 
 function isTodoAnalysis(a) {
